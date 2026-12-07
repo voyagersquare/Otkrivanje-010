@@ -1,6 +1,7 @@
 juce_add_console_app(OtkrivanjeCli
     PRODUCT_NAME "otkrivanje-cli"
-    COMPANY_NAME "Voyager Square")
+    COMPANY_NAME "Voyager Square"
+    BUNDLE_ID com.voyagersquare.otkrivanje.cli)
 
 target_sources(OtkrivanjeCli PRIVATE
     Main.cpp

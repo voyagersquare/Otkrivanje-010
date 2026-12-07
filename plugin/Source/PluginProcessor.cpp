@@ -19,7 +19,15 @@ OtkrivanjeProcessor::OtkrivanjeProcessor()
 {
 }
 
-void OtkrivanjeProcessor::prepareToPlay (double, int) {}
+void OtkrivanjeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    player.prepareToPlay (sampleRate, samplesPerBlock);
+}
+
+void OtkrivanjeProcessor::releaseResources()
+{
+    player.releaseResources();
+}
 
 bool OtkrivanjeProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
@@ -42,12 +50,15 @@ void OtkrivanjeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::
             if (auto bpm = pos->getBpm())
                 hostBpm.store (*bpm);
 
-    // Plugin ne mijenja zvuk. U samostalnom programu nema ulaza pa izlaz ostaje tih.
+    // Ulazni signal prolazi nepromijenjen (u samostalnom programu nema ulaza),
+    // a reprodukcija odabrane datoteke (PLAY) se pribraja izlazu.
     if (getTotalNumInputChannels() == 0)
         buffer.clear();
     else
         for (int ch = getTotalNumInputChannels(); ch < getTotalNumOutputChannels(); ++ch)
             buffer.clear (ch, 0, buffer.getNumSamples());
+
+    player.addNextBlock (buffer);
 }
 
 juce::AudioProcessorEditor* OtkrivanjeProcessor::createEditor()
@@ -61,6 +72,9 @@ void OtkrivanjeProcessor::getStateInformation (juce::MemoryBlock& destData)
     xml->setAttribute ("notation", notation);
     xml->setAttribute ("width", editorWidth);
     xml->setAttribute ("height", editorHeight);
+    xml->setAttribute ("list", listVisible);
+    xml->setAttribute ("click", player.isClickEnabled());
+    xml->setAttribute ("volume", (double) player.getGain());
     copyXmlToBinary (*xml, destData);
 }
 
@@ -71,6 +85,9 @@ void OtkrivanjeProcessor::setStateInformation (const void* data, int sizeInBytes
         notation = juce::jlimit (0, 3, xml->getIntAttribute ("notation", 0));
         editorWidth = xml->getIntAttribute ("width", editorWidth);
         editorHeight = xml->getIntAttribute ("height", editorHeight);
+        listVisible = xml->getBoolAttribute ("list", listVisible);
+        player.setClickEnabled (xml->getBoolAttribute ("click", false));
+        player.setGain ((float) xml->getDoubleAttribute ("volume", 1.0));
         engine.loadState (*xml);
     }
 }

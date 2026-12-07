@@ -10,54 +10,92 @@
 
 class OtkrivanjeEditor;
 
-/** Valni oblik s beat gridom, segmentima tonaliteta i krivuljom tempa. */
-class WaveformView final : public juce::Component
+/** Gumb nacrtan slikama iz Blendera (isključeno / uključeno), s opcionalnim tekstom. */
+class RenderedButton final : public juce::Button
 {
 public:
-    void setData (const otk::TrackEntry* track, std::vector<double> beats, double effectiveBpm, int notation);
-    void paint (juce::Graphics&) override;
+    RenderedButton (const juce::String& name, juce::Image offImage, juce::Image onImage);
+    void setLitColour (juce::Colour c) { litColour = c; }
+    void setShowsText (bool b)         { showsText = b; repaint(); }
+
+protected:
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 
 private:
-    bool hasTrack = false;
-    otk::TrackEntry entry;
-    std::vector<double> beats;
-    double bpm = 0.0;
-    int notation = 0;
+    juce::Image off, on;
+    juce::Colour litColour { otk::theme::keyAccent };
+    bool showsText = false;
 };
 
-/** Desni panel s detaljima odabrane datoteke. */
-class DetailView final : public juce::Component
+/** Podaci koje zaslon prikazuje (kopija, da crtanje ne ovisi o zaključavanju). */
+struct DisplayData
 {
-public:
-    explicit DetailView (OtkrivanjeEditor& owner);
-
-    void setTrack (const otk::TrackEntry* track, const otk::AnalysisSettings& settings, int notation, double hostBpm);
-    void setHostBpm (double bpm);
-
-    void paint (juce::Graphics&) override;
-    void resized() override;
-
-private:
-    void paintKeyCard (juce::Graphics&, juce::Rectangle<int>);
-    void paintTempoCard (juce::Graphics&, juce::Rectangle<int>);
-    void paintChroma (juce::Graphics&, juce::Rectangle<int>);
-    static void paintConfidence (juce::Graphics&, juce::Rectangle<int>, double value, juce::Colour);
-
-    OtkrivanjeEditor& owner;
     bool hasTrack = false;
     otk::TrackEntry entry;
     otk::AnalysisSettings settings;
     int notation = 0;
-    double hostBpm = 0.0;
     double effBpm = 0.0;
-
-    juce::Rectangle<int> keyCard, tempoCard, waveArea, chromaArea, infoArea;
-    juce::TextButton halfButton { "/2" }, normalButton { "x1" }, doubleButton { "x2" };
-    juce::TextButton copyButton { "Kopiraj" }, reanalyseButton { "Ponovno analiziraj" };
-    WaveformView waveform;
+    std::vector<double> beats;
+    double hostBpm = 0.0;
+    int numTracks = 0;
+    juce::String status;
 };
 
-/** Popis datoteka (tablica). */
+/** Veliki plavi zaslon: tonalitet i BPM u sredini, ostali podaci okolo, valni oblik, udarci i pozicija reprodukcije. */
+class DisplayView final : public juce::Component
+{
+public:
+    explicit DisplayView (OtkrivanjeEditor& owner);
+
+    void setData (DisplayData d);
+    const DisplayData& getData() const noexcept { return data; }
+    /** Poziva se ~30 puta u sekundi; vraća true ako je potrebno ponovno crtanje. */
+    void setPlayback (double positionSeconds, bool isPlaying, bool loaded);
+    void setDragOver (bool b) { dragOver = b; repaint(); }
+    /** Širina popisa pjesama koji prekriva lijevi dio zaslona (0 = skriven). */
+    void setLeftInset (int px);
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+
+    juce::Rectangle<int> getScreenArea() const noexcept { return screen; }
+
+private:
+    void paintGrid (juce::Graphics&);
+    void paintWaveform (juce::Graphics&);
+    void paintNoteRow (juce::Graphics&);
+    void paintCentre (juce::Graphics&);
+    void paintCorners (juce::Graphics&);
+    void paintEmpty (juce::Graphics&);
+    void seekTo (int x);
+    double duration() const;
+    float xForTime (double t) const;
+    int beatIndexAt (double t) const;
+
+    OtkrivanjeEditor& owner;
+    DisplayData data;
+    juce::Image background;
+    juce::Rectangle<int> screen, noteRow, graph, centre;
+    double position = 0.0;
+    int leftInset = 0;
+    bool playing = false, loaded = false, dragOver = false;
+};
+
+/** Traka s vrijednostima i oznakama ispod zaslona (vrijednost gore, naziv dolje). */
+class ValueStrip final : public juce::Component
+{
+public:
+    void setData (const DisplayData& d);
+    void paint (juce::Graphics&) override;
+
+private:
+    struct Cell { juce::String value, label; juce::Colour colour; };
+    std::vector<Cell> cells;
+};
+
+/** Popis datoteka (tablica), prikazuje se kao ladica preko zaslona. */
 class TrackTable final : public juce::Component,
                          private juce::TableListBoxModel
 {
@@ -68,6 +106,7 @@ public:
     int getSelectedId() const;
     void selectId (int id);
     void resized() override;
+    void paint (juce::Graphics&) override;
 
 private:
     int getNumRows() override;
@@ -75,6 +114,7 @@ private:
     void paintCell (juce::Graphics&, int row, int column, int w, int h, bool selected) override;
     void selectedRowsChanged (int lastRowSelected) override;
     void cellClicked (int row, int column, const juce::MouseEvent&) override;
+    void cellDoubleClicked (int row, int column, const juce::MouseEvent&) override;
     void deleteKeyPressed (int lastRowSelected) override;
     void returnKeyPressed (int lastRowSelected) override;
     void sortOrderChanged (int columnId, bool forwards) override;
@@ -101,8 +141,8 @@ public:
     ~OtkrivanjeEditor() override;
 
     void paint (juce::Graphics&) override;
-    void paintOverChildren (juce::Graphics&) override;
     void resized() override;
+    bool keyPressed (const juce::KeyPress&) override;
 
     bool isInterestedInFileDrag (const juce::StringArray& files) override;
     void fileDragEnter (const juce::StringArray&, int, int) override;
@@ -116,33 +156,56 @@ public:
     void reanalyse (int id);
     void setBpmFactor (double factor);
     void copySelected();
+    void seek (double seconds);
+    void playSelected();
+    void chooseFiles (bool folders);
 
     otk::AnalysisEngine& engine() noexcept { return processor.getEngine(); }
+    otk::PreviewPlayer& player() noexcept  { return processor.getPlayer(); }
 
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void timerCallback() override;
     void refreshAll();
-    void chooseFiles (bool folders);
     void exportCsv();
-    void updateStatus();
+    juce::String statusText (const std::vector<otk::TrackEntry>& snap) const;
+    void stepTrack (int delta);
+    void ensurePlayerHasSelection (bool autoPlay);
+    void updateTransportButtons();
+    void setListVisible (bool visible);
 
     OtkrivanjeProcessor& processor;
     otk::theme::LookAndFeel lnf;
     juce::TooltipWindow tooltips { this, 600 };
 
-    juce::TextButton addFilesButton { "+ Datoteke" }, addFolderButton { "+ Mapa" };
-    juce::TextButton exportButton { "Izvezi CSV" }, clearButton { "Ocisti" };
-    juce::ComboBox rangeBox, notationBox;
-    juce::Label rangeLabel, notationLabel, statusLabel;
+    juce::Image toolbarImage, bottomImage, logoImage;
 
+    // gornja traka
+    juce::TextButton prevButton { juce::String::fromUTF8 ("\xe2\x97\x80") }, nextButton { juce::String::fromUTF8 ("\xe2\x96\xb6") };
+    juce::ComboBox trackBox;
+    juce::TextButton addFilesButton { "+ Datoteke" }, addFolderButton { "+ Mapa" };
+    juce::TextButton exportButton { "CSV" }, clearButton { "Ocisti" }, listButton { "Popis" };
+    juce::ComboBox rangeBox, notationBox;
+
+    // sredina
+    DisplayView display;
     TrackTable trackTable;
-    DetailView detail;
+    ValueStrip values;
+
+    // donja traka
+    RenderedButton playButton, stopButton, clickButton;
+    juce::Slider volume;
+    juce::TextButton halfButton { "/2" }, normalButton { "x1" }, doubleButton { "x2" };
+    juce::TextButton copyButton { "Kopiraj" }, reanalyseButton { "Ponovi" };
+    juce::Rectangle<int> timeArea, statusArea, volumeIconArea;
 
     std::unique_ptr<juce::FileChooser> chooser;
+    std::vector<int> trackBoxIds;
     int selectedId = 0;
-    bool dragOver = false;
     double lastHostBpm = 0.0;
+    bool lastPlaying = false;
+    double lastPosition = -1.0;
+    juce::String lastStatus;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (OtkrivanjeEditor)
 };

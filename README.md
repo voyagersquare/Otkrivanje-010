@@ -3,6 +3,8 @@
 **Otkrivanje** je program i VST3 plugin za Windows 11 koji iz audio datoteka prepoznaje **tonalitet (key)** i **tempo (BPM)**.
 Radi kao samostalni program i kao plugin u Ableton Liveu i drugim DAW programima koji podržavaju VST3.
 
+![Sučelje programa Otkrivanje](docs/sucelje.png)
+
 ## Mogućnosti
 
 **Tonalitet**
@@ -10,7 +12,7 @@ Radi kao samostalni program i kao plugin u Ableton Liveu i drugim DAW programima
 - Pouzdanost rezultata i alternativni tonaliteti s postotkom.
 - Procjena štimunga, npr. `A = 438,2 Hz (-7 c)`. Snimke koje nisu na 440 Hz automatski se ispravljaju prije analize.
 - Prepoznavanje modulacija (promjena tonaliteta unutar pjesme), s vremenom promjene i prikazom na valnom obliku.
-- Kromagram s istaknutim tonovima prepoznate ljestvice.
+- 12 svjetlećih oznaka tonova (kromagram) s istaknutim tonovima prepoznate ljestvice.
 
 **Tempo**
 - Decimalni BPM, npr. `127.98`, s preciznim beat gridom za stalan tempo.
@@ -18,6 +20,14 @@ Radi kao samostalni program i kao plugin u Ableton Liveu i drugim DAW programima
 - Gumbi `/2` i `x2` za odabir metričke razine kad je tempo upola ili dvostruko od očekivanog.
 - Odabir raspona BPM-a, npr. `70 - 140`, u koji se rezultat automatski smješta.
 - U pluginu se prikazuje i tempo Ableton projekta te razlika u odnosu na pjesmu.
+
+**Sučelje i reprodukcija**
+- Plavi zaslon u stilu studijske opreme: tonalitet i BPM velikim slovima u sredini, ostali podaci oko njih
+  i u traci vrijednosti ispod zaslona.
+- **PLAY / STOP**: odabrana pjesma se reproducira kroz program ili plugin, s pokazivačem pozicije na valnom obliku.
+  Klik na zaslon premotava. BPM lagano pulsira na svakom udarcu.
+- **KLIK**: metronom na detektiranim udarcima, za provjeru beat grida na sluh.
+- Grafika (zaslon, metalne trake, 3D gumbi, logo) renderirana je u Blenderu, a skripta je u `design/blender/`.
 
 **Rad s datotekama**
 - Formati: WAV, AIFF, FLAC, MP3, OGG, WMA i M4A/AAC.
@@ -46,7 +56,7 @@ Nije potrebno instalirati Visual C++ Redistributable (runtime je ugrađen).
 
 1. Otvori *Options → Preferences → Plug-Ins*, uključi **Use VST3 Plug-In System Folders** i klikni **Rescan**.
 2. Plugin se nalazi u pregledniku pod *Plug-Ins → VST3 → Voyager Square → Otkrivanje*.
-3. Povuci ga na bilo koju audio stazu. Plugin ne mijenja zvuk, signal samo prolazi.
+3. Povuci ga na bilo koju audio stazu. Plugin ne mijenja zvuk, signal samo prolazi. Reprodukcija (PLAY) se čuje na toj stazi.
 4. Otvori prozor plugina i povuci audio datoteke ili mape iz Windows Explorera, ili klikni **+ Datoteke** / **+ Mapa**.
 
 Plugin radi i u drugim VST3 programima (FL Studio, Cubase, Reaper, Studio One, Bitwig...).
@@ -55,14 +65,20 @@ Plugin radi i u drugim VST3 programima (FL Studio, Cubase, Reaper, Studio One, B
 
 | Element | Opis |
 |---|---|
-| **Popis (lijevo)** | Sve dodane datoteke s tonalitetom, Camelot oznakom i BPM-om. Klik na zaglavlje stupca sortira (npr. po Camelotu za harmonijsko miksanje). |
-| **Tonalitet** | Glavni rezultat, pouzdanost, alternative, štimung i modulacije. |
-| **Tempo** | BPM, stalan/promjenjiv tempo, pouzdanost, tempo projekta i gumbi za metričku razinu. |
-| **Valni oblik** | Beat grid (narančaste linije), segmenti tonaliteta kod modulacije i krivulja tempa kod promjenjivog tempa. |
-| **Raspon BPM** | Ako se glazba sustavno prepoznaje upola ili dvostruko brže (npr. drum & bass kao 87 umjesto 174), odaberi raspon, npr. `100 - 200`. |
-| **Notacija** | Klasična, kratka, Camelot ili Open Key. |
-| **Enter** | Kopira rezultat odabrane datoteke, npr. `A mol (Am, 8A) - 127.98 BPM`. |
-| **Delete** | Uklanja odabranu datoteku s popisa. |
+| **Gornja traka** | Odabir pjesme (padajući izbornik i strelice ◀ ▶), dodavanje datoteka i mapa, CSV izvoz, **Popis**, notacija i raspon BPM-a. |
+| **Zaslon, sredina** | Tonalitet i BPM. Ispod tonaliteta su ostale notacije (npr. `Am · 8A · 1m`) s Camelot bojom, a ispod BPM-a vrsta tempa i 4 točke udaraca u taktu. |
+| **Zaslon, okolo** | Naziv i trajanje datoteke, alternativni tonaliteti i tempo (/2, x2), štimung, modulacije, tempo projekta. Na vrhu je 12 oznaka tonova osvijetljenih prema kromagramu. |
+| **Valni oblik** | U pozadini zaslona: odsvirani dio je plav, udarci su narančaste crtice uz donji rub (takt je dulja crtica), segmenti tonaliteta kod modulacije su obojane trake. |
+| **Traka vrijednosti** | Camelot, Open Key, pouzdanost ključa, štimung, tempo, pouzdanost tempa, vrsta tempa, trajanje, tempo projekta. |
+| **PLAY / STOP / KLIK** | Reprodukcija, zaustavljanje s povratkom na početak i klik metronoma. Pored su vrijeme i glasnoća. |
+| **/2  x1  x2** | Metrička razina tempa kad je tempo upola ili dvostruko od očekivanog. |
+| **Popis** | Ladica sa svim datotekama, tonalitetom, Camelot oznakom i BPM-om. Klik na zaglavlje stupca sortira (npr. po Camelotu za harmonijsko miksanje), dvoklik reproducira. |
+| **Raspon BPM** | Ako se glazba sustavno prepoznaje upola ili dvostruko brže (npr. drum & bass kao 87 umjesto 174), odaberi raspon, npr. `100–200`. |
+| **Razmaknica** | PLAY / pauza. **← →** premotavanje 5 s, **↑ ↓** prethodna / sljedeća pjesma, **Home** stop, **Ctrl+C** kopira rezultat. |
+| **Desni klik na zaslon ili popis** | Reproduciraj, kopiraj rezultat, ponovno analiziraj, prikaži u mapi, ukloni. |
+
+U DAW-u se reprodukcija pribraja izlazu staze na kojoj je plugin, pa se čuje kroz mikser (ulazni signal i dalje prolazi nepromijenjen).
+Tipkovničke prečace u DAW-u obično preuzima sam DAW (razmaknica pokreće projekt), pa tamo koristi gumbe.
 
 Analizira se do prvih 15 minuta svake datoteke. To je dovoljno za pjesme, a kod dugih DJ miksova prikazuje se napomena.
 
@@ -152,13 +168,29 @@ build-core/tests/otk_bench 100
 core/       jezgra za analizu (C++17, bez vanjskih ovisnosti)
   src/TempoDetector.cpp   tempo i beat grid
   src/KeyDetector.cpp     tonalitet, štimung, modulacije
-plugin/     JUCE plugin i samostalni program (sučelje, učitavanje datoteka, red analize)
+plugin/     JUCE plugin i samostalni program (sučelje, učitavanje datoteka, red analize, reprodukcija)
+  Resources/ui/      grafika sučelja renderirana u Blenderu
+  Resources/fonts/   font Inter (SIL Open Font License 1.1)
+design/blender/      Blender skripta koja renderira grafiku sučelja
 cli/        alat za naredbeni redak
 tests/      testovi i sintetički generator glazbe s poznatim tonalitetom i tempom
 installer/  Inno Setup skripta za Windows instalacijski program
 ```
 
+## Grafika sučelja (Blender)
+
+Sve slike u `plugin/Resources/ui/` nastaju iz skripte `design/blender/make_ui_assets.py` (Blender 4, Cycles).
+Boje, materijali i dimenzije su na vrhu skripte. Nakon promjene ponovno renderiraj i prevedi plugin:
+
+```bash
+blender -b --factory-startup -P design/blender/make_ui_assets.py -- plugin/Resources/ui
+```
+
+Slike su u dvostrukoj rezoluciji, pa su oštre i na zaslonima sa skaliranjem 200 %.
+
 ## Licenca
 
 Projekt koristi [JUCE 8](https://juce.com), koji je dostupan pod licencom AGPLv3 ili pod komercijalnom JUCE licencom
 (postoji besplatna razina za male prihode). Prije komercijalne distribucije zatvorenog koda provjeri uvjete JUCE licence.
+
+Font [Inter](https://github.com/rsms/inter) je ugrađen pod licencom SIL Open Font License 1.1 (`plugin/Resources/fonts/OFL.txt`).

@@ -17,6 +17,8 @@
 #include <propvarutil.h>
 
 #include <algorithm>
+#include <cmath>
+#include <functional>
 
 namespace otk
 {
@@ -66,18 +68,12 @@ namespace
     };
 }
 
-bool decodeWithMediaFoundation (const std::wstring& path,
-                                double maxSeconds,
-                                const std::atomic<bool>* cancel,
-                                std::vector<float>& monoOut,
-                                double& sampleRateOut,
-                                double& durationSecondsOut,
-                                std::string& errorOut)
+static bool decodeWithMediaFoundationStream (const std::wstring& path,
+                                      const std::atomic<bool>* cancel,
+                                      const std::function<void (unsigned channels, double sampleRate, double durationSeconds)>& onFormat,
+                                      const std::function<bool (const float* interleaved, size_t frames)>& onChunk,
+                                      std::string& errorOut)
 {
-    monoOut.clear();
-    sampleRateOut = 0.0;
-    durationSecondsOut = 0.0;
-
     MFSession session;
     if (! session.mfStarted)
     {
@@ -135,21 +131,19 @@ bool decodeWithMediaFoundation (const std::wstring& path,
         }
     }
 
-    // ukupno trajanje
+    double durationSeconds = 0.0;
     {
         PROPVARIANT var;
         PropVariantInit (&var);
         if (SUCCEEDED (reader->GetPresentationAttribute ((DWORD) MF_SOURCE_READER_MEDIASOURCE, MF_PD_DURATION, &var)))
         {
             if (var.vt == VT_UI8)
-                durationSecondsOut = (double) var.uhVal.QuadPart / 1.0e7; // jedinice od 100 ns
+                durationSeconds = (double) var.uhVal.QuadPart / 1.0e7; // jedinice od 100 ns
         }
         PropVariantClear (&var);
     }
 
-    const size_t maxFrames = (size_t) std::max (1.0, maxSeconds * (double) rate);
-    monoOut.reserve (std::min<size_t> (maxFrames, (size_t) (durationSecondsOut > 0 ? durationSecondsOut * rate + rate : rate * 600)));
-    const float scale = 1.0f / (float) channels;
+    onFormat ((unsigned) channels, (double) rate, durationSeconds);
 
     for (;;)
     {
@@ -177,26 +171,103 @@ bool decodeWithMediaFoundation (const std::wstring& path,
         if (FAILED (buffer->Lock (&data, nullptr, &length)))
             continue;
 
-        const auto* f = reinterpret_cast<const float*> (data);
-        const size_t frames = length / (sizeof (float) * channels);
-        for (size_t i = 0; i < frames && monoOut.size() < maxFrames; ++i)
-        {
-            float acc = 0.0f;
-            for (UINT32 c = 0; c < channels; ++c)
-                acc += f[i * channels + c];
-            monoOut.push_back (acc * scale);
-        }
+        const bool more = onChunk (reinterpret_cast<const float*> (data), length / (sizeof (float) * channels));
         buffer->Unlock();
-
-        if (monoOut.size() >= maxFrames)
+        if (! more)
             break;
     }
+    return true;
+}
 
-    sampleRateOut = (double) rate;
-    if (durationSecondsOut <= 0.0)
-        durationSecondsOut = (double) monoOut.size() / (double) rate;
+bool decodeWithMediaFoundation (const std::wstring& path,
+                                double maxSeconds,
+                                const std::atomic<bool>* cancel,
+                                std::vector<float>& monoOut,
+                                double& sampleRateOut,
+                                double& durationSecondsOut,
+                                std::string& errorOut)
+{
+    monoOut.clear();
+    sampleRateOut = 0.0;
+    durationSecondsOut = 0.0;
+    unsigned numChannels = 1;
+    size_t maxFrames = 1;
+    float scale = 1.0f;
+
+    const bool ok = decodeWithMediaFoundationStream (path, cancel,
+        [&] (unsigned ch, double sr, double dur)
+        {
+            numChannels = ch;
+            sampleRateOut = sr;
+            durationSecondsOut = dur;
+            scale = 1.0f / (float) ch;
+            maxFrames = (size_t) std::max (1.0, maxSeconds * sr);
+            monoOut.reserve (std::min<size_t> (maxFrames, (size_t) (dur > 0 ? dur * sr + sr : sr * 600)));
+        },
+        [&] (const float* f, size_t frames)
+        {
+            for (size_t i = 0; i < frames && monoOut.size() < maxFrames; ++i)
+            {
+                float acc = 0.0f;
+                for (unsigned c = 0; c < numChannels; ++c)
+                    acc += f[i * numChannels + c];
+                monoOut.push_back (acc * scale);
+            }
+            return monoOut.size() < maxFrames;
+        },
+        errorOut);
+
+    if (! ok)
+        return false;
+
+    if (durationSecondsOut <= 0.0 && sampleRateOut > 0.0)
+        durationSecondsOut = (double) monoOut.size() / sampleRateOut;
 
     if (monoOut.empty())
+    {
+        errorOut = "Datoteka ne sadrži audio podatke.";
+        return false;
+    }
+    return true;
+}
+
+bool decodeWithMediaFoundationStereo16 (const std::wstring& path,
+                                        double maxSeconds,
+                                        const std::atomic<bool>* cancel,
+                                        std::vector<int16_t>& interleavedOut,
+                                        double& sampleRateOut,
+                                        std::string& errorOut)
+{
+    interleavedOut.clear();
+    sampleRateOut = 0.0;
+    unsigned numChannels = 1;
+    size_t maxValues = 2;
+
+    const bool ok = decodeWithMediaFoundationStream (path, cancel,
+        [&] (unsigned ch, double sr, double dur)
+        {
+            numChannels = ch;
+            sampleRateOut = sr;
+            maxValues = 2 * (size_t) std::max (1.0, maxSeconds * sr);
+            interleavedOut.reserve (std::min<size_t> (maxValues, 2 * (size_t) (dur > 0 ? dur * sr + sr : sr * 600)));
+        },
+        [&] (const float* f, size_t frames)
+        {
+            const auto toI16 = [] (float v) { return (int16_t) std::lround (std::clamp (v, -1.0f, 1.0f) * 32767.0f); };
+            for (size_t i = 0; i < frames && interleavedOut.size() < maxValues; ++i)
+            {
+                const float l = f[i * numChannels];
+                const float r = numChannels > 1 ? f[i * numChannels + 1] : l;
+                interleavedOut.push_back (toI16 (l));
+                interleavedOut.push_back (toI16 (r));
+            }
+            return interleavedOut.size() < maxValues;
+        },
+        errorOut);
+
+    if (! ok)
+        return false;
+    if (interleavedOut.empty())
     {
         errorOut = "Datoteka ne sadrži audio podatke.";
         return false;
@@ -213,6 +284,13 @@ namespace otk
 
 bool decodeWithMediaFoundation (const std::wstring&, double, const std::atomic<bool>*,
                                 std::vector<float>&, double&, double&, std::string& errorOut)
+{
+    errorOut = "Format nije podržan na ovom sustavu.";
+    return false;
+}
+
+bool decodeWithMediaFoundationStereo16 (const std::wstring&, double, const std::atomic<bool>*,
+                                        std::vector<int16_t>&, double&, std::string& errorOut)
 {
     errorOut = "Format nije podržan na ovom sustavu.";
     return false;

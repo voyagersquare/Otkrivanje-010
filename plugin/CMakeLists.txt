@@ -20,7 +20,28 @@ target_sources(Otkrivanje PRIVATE
     Source/AudioLoader.cpp
     Source/MediaFoundationDecoder.cpp
     Source/PluginEditor.cpp
-    Source/PluginProcessor.cpp)
+    Source/PluginProcessor.cpp
+    Source/PreviewPlayer.cpp)
+
+# Grafika sučelja (renderirana u Blenderu: design/blender/make_ui_assets.py) i fontovi Inter (SIL OFL 1.1)
+juce_add_binary_data(OtkrivanjeAssets
+    HEADER_NAME OtkAssets.h
+    NAMESPACE OtkAssets
+    SOURCES
+        Resources/ui/display_bg.png
+        Resources/ui/toolbar_bg.png
+        Resources/ui/bottombar_bg.png
+        Resources/ui/btn_play_off.png
+        Resources/ui/btn_play_on.png
+        Resources/ui/btn_stop_off.png
+        Resources/ui/btn_stop_on.png
+        Resources/ui/btn_off.png
+        Resources/ui/btn_on.png
+        Resources/ui/logo.png
+        Resources/fonts/Inter-Regular.otf
+        Resources/fonts/Inter-SemiBold.otf
+        Resources/fonts/InterDisplay-Light.otf)
+set_target_properties(OtkrivanjeAssets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 target_compile_definitions(Otkrivanje PUBLIC
     JUCE_WEB_BROWSER=0
@@ -35,6 +56,7 @@ target_compile_definitions(Otkrivanje PUBLIC
 target_link_libraries(Otkrivanje
     PRIVATE
         otk_core
+        OtkrivanjeAssets
         juce::juce_audio_utils
         juce::juce_audio_formats
         juce::juce_gui_extra
