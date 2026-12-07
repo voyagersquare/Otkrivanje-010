@@ -1,0 +1,72 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  tests:
+    name: Testovi jezgre (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Konfiguracija
+        run: cmake -S . -B build -DOTK_BUILD_PLUGIN=OFF -DCMAKE_BUILD_TYPE=Release
+
+      - name: Prevođenje
+        run: cmake --build build --parallel
+
+      - name: Testovi
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Sintetički benchmark
+        run: ./build/tests/otk_bench 60 2024 | tail -n 9
+
+  windows:
+    name: Windows x64 (VST3 + Standalone)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Konfiguracija
+        run: cmake -S . -B build -A x64
+
+      - name: Prevođenje
+        run: cmake --build build --config Release --parallel --target Otkrivanje_VST3 Otkrivanje_Standalone OtkrivanjeCli otk_tests
+
+      - name: Testovi
+        run: build\tests\Release\otk_tests.exe
+
+      - name: Pakiranje
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item -Recurse build\plugin\Otkrivanje_artefacts\Release\VST3\Otkrivanje.vst3 dist\
+          Copy-Item build\plugin\Otkrivanje_artefacts\Release\Standalone\Otkrivanje.exe dist\
+          Get-ChildItem build\cli\OtkrivanjeCli_artefacts\Release\*.exe | Copy-Item -Destination dist\otkrivanje-cli.exe
+          Copy-Item README.md dist\
+          Get-ChildItem -Recurse dist | Select-Object FullName, Length
+
+      - name: Instalacijski program (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+          }
+          & $iscc installer\Otkrivanje.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup nije uspio" }
+
+      - name: Spremi plugin i program
+        uses: actions/upload-artifact@v4
+        with:
+          name: Otkrivanje-Windows-x64
+          path: dist
+
+      - name: Spremi instalacijski program
+        uses: actions/upload-artifact@v4
+        with:
+          name: Otkrivanje-Setup
+          path: dist-installer/*.exe

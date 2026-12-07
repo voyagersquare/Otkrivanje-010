@@ -1,0 +1,9 @@
+build/
+build-*/
+dist/
+dist-installer/
+.vs/
+.vscode/
+.idea/
+*.user
+CMakeUserPresets.json

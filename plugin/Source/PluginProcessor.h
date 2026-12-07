@@ -1,0 +1,58 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+#include "AnalysisEngine.h"
+
+#include <atomic>
+
+class OtkrivanjeProcessor final : public juce::AudioProcessor
+{
+public:
+    OtkrivanjeProcessor();
+    ~OtkrivanjeProcessor() override = default;
+
+    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    using AudioProcessor::processBlock;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+
+    const juce::String getName() const override { return JucePlugin_Name; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 0.0; }
+
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const juce::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const juce::String&) override {}
+
+    void getStateInformation (juce::MemoryBlock& destData) override;
+    void setStateInformation (const void* data, int sizeInBytes) override;
+
+    otk::AnalysisEngine& getEngine() noexcept { return engine; }
+
+    /** Tempo projekta iz DAW-a (0 ako nije poznat). */
+    double getHostBpm() const noexcept { return hostBpm.load(); }
+
+    bool isStandalone() const noexcept { return standalone; }
+
+    // UI postavke koje se spremaju u projekt
+    int notation = 0;   // 0 klasična, 1 kratka, 2 Camelot, 3 Open Key
+    int editorWidth = 1000, editorHeight = 660;
+
+private:
+    static BusesProperties makeBuses();
+
+    otk::AnalysisEngine engine;
+    std::atomic<double> hostBpm { 0.0 };
+    const bool standalone;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (OtkrivanjeProcessor)
+};
