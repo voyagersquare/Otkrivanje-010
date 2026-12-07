@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_gui_extra/juce_gui_extra.h>
 
+#include "AppSettings.h"
 #include "PluginProcessor.h"
 #include "Theme.h"
 
@@ -76,7 +77,7 @@ private:
 
     OtkrivanjeEditor& owner;
     DisplayData data;
-    juce::Image background;
+    juce::Image background, logo;
     juce::Rectangle<int> screen, noteRow, graph, centre;
     double position = 0.0;
     int leftInset = 0;
@@ -173,6 +174,7 @@ private:
     void ensurePlayerHasSelection (bool autoPlay);
     void updateTransportButtons();
     void setListVisible (bool visible);
+    int titleMinWidth() const;
 
     OtkrivanjeProcessor& processor;
     otk::theme::LookAndFeel lnf;
@@ -184,7 +186,7 @@ private:
     juce::TextButton prevButton { juce::String::fromUTF8 ("\xe2\x97\x80") }, nextButton { juce::String::fromUTF8 ("\xe2\x96\xb6") };
     juce::ComboBox trackBox;
     juce::TextButton addFilesButton { "+ Datoteke" }, addFolderButton { "+ Mapa" };
-    juce::TextButton exportButton { "CSV" }, clearButton { "Ocisti" }, listButton { "Popis" };
+    juce::TextButton exportButton { "CSV" }, clearButton { "Ocisti" }, listButton { "Popis" }, settingsButton { "Postavke" };
     juce::ComboBox rangeBox, notationBox;
 
     // sredina
@@ -199,6 +201,7 @@ private:
     juce::TextButton copyButton { "Kopiraj" }, reanalyseButton { "Ponovi" };
     juce::Rectangle<int> timeArea, statusArea, volumeIconArea;
 
+    juce::SharedResourcePointer<otk::AppSettings> appSettings;
     std::unique_ptr<juce::FileChooser> chooser;
     std::vector<int> trackBoxIds;
     int selectedId = 0;

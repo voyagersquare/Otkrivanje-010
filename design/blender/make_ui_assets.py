@@ -2,6 +2,8 @@
 #
 # Pokretanje (iz korijena repozitorija):
 #   blender -b --factory-startup -P design/blender/make_ui_assets.py -- plugin/Resources/ui
+# Samo logo i ikona:
+#   blender -b --factory-startup -P design/blender/make_ui_assets.py -- plugin/Resources/ui 160 logo
 #
 # Renderira (u dvostrukoj rezoluciji, za oštar prikaz na HiDPI zaslonima):
 #   display_bg.png        stakleni tamnoplavi zaslon u metalnom okviru (9-slice)
@@ -11,6 +13,7 @@
 #   btn_stop_off/on.png   3D gumb STOP
 #   btn_off/on.png        prazan 3D gumb (tekst crta sučelje)
 #   logo.png              logo (disk sa svjetlećim stupcima)
+#   app_icon.png          isti logo 512x512 za ikonu programa (exe, prečac na radnoj površini)
 #
 # Za promjenu izgleda dovoljno je mijenjati boje i dimenzije u ovoj skripti i ponovno je pokrenuti.
 
@@ -39,7 +42,7 @@ ACCENT = (0.20, 0.75, 1.00)
 # ---------------------------------------------------------------------------
 # pomoćne funkcije
 
-def new_scene(width, height, transparent=False, samples=SAMPLES):
+def new_scene(width, height, transparent=False, samples=SAMPLES, ortho_scale=None):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"
@@ -67,7 +70,7 @@ def new_scene(width, height, transparent=False, samples=SAMPLES):
 
     cam_data = bpy.data.cameras.new("Camera")
     cam_data.type = "ORTHO"
-    cam_data.ortho_scale = max(width, height) / 100.0  # 1 jedinica = 100 px
+    cam_data.ortho_scale = ortho_scale or max(width, height) / 100.0  # zadano: 1 jedinica = 100 px
     cam = bpy.data.objects.new("Camera", cam_data)
     sc.collection.objects.link(cam)
     cam.location = (0.0, 0.0, 20.0)
@@ -326,9 +329,10 @@ def render_button(filename, icon=None, glow=None):
 # ---------------------------------------------------------------------------
 # 4. logo
 
-def render_logo():
-    W, H = 160, 160
-    new_scene(W, H, transparent=True)
+def render_logo(filename="logo.png", size=160, glow_size=6):
+    """Okrugli logo; isti model se renderira i u velikoj rezoluciji za ikonu programa."""
+    W = H = size
+    new_scene(W, H, transparent=True, ortho_scale=1.6)
     disc_mat, _ = principled("Disc", (0.05, 0.055, 0.065), rough=0.25, metal=0.9)
     bpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=0.72, depth=0.3, location=(0, 0, 0))
     disc = bpy.context.active_object
@@ -349,11 +353,15 @@ def render_logo():
         rounded_box("Bar%d" % i, 0.09, hgt, 0.03, 0.03, location=(x, 0, 0.17), material=bar_mat)
 
     area_light("Key", (0, 1.5, 4.0), 3.0, 1.0, 60, rotation=(math.radians(-30), 0, 0))
-    add_glow_compositor(size=6, threshold=1.0)
-    render("logo.png")
+    add_glow_compositor(size=glow_size, threshold=1.0)
+    render(filename)
 
 
 if __name__ == "__main__":
+    if len(ARGS) > 2 and ARGS[2] == "logo":
+        render_logo()
+        render_logo("app_icon.png", 512, 8)
+        sys.exit(0)
     render_display()
     render_bar("toolbar_bg.png", METAL, top_highlight=True)
     render_bar("bottombar_bg.png", tuple(c * 0.8 for c in METAL), top_highlight=False)
@@ -364,4 +372,5 @@ if __name__ == "__main__":
     render_button("btn_off.png")
     render_button("btn_on.png", None, ACCENT)
     render_logo()
+    render_logo("app_icon.png", 512, 8)   # ikona programa (exe, prečac na radnoj površini)
     print("[otkrivanje] gotovo:", OUT_DIR)

@@ -110,6 +110,7 @@ void RenderedButton::paintButton (juce::Graphics& g, bool highlighted, bool down
 DisplayView::DisplayView (OtkrivanjeEditor& o) : owner (o)
 {
     background = OTK_IMAGE (display_bg_png);
+    logo = OTK_IMAGE (logo_png);
     setOpaque (false);
 }
 
@@ -668,7 +669,13 @@ void DisplayView::paintEmpty (juce::Graphics& g)
     g.setColour (dragOver ? theme::keyAccent : theme::screenFaint.withAlpha (0.7f));
     g.fillPath (dashed);
 
-    const float cy = r.getCentreY();
+    const float cy = r.getCentreY() + 26.0f;
+    if (logo.isValid() && r.getHeight() > 230.0f)
+    {
+        g.setOpacity (dragOver ? 1.0f : 0.92f);
+        g.drawImage (logo, juce::Rectangle<float> (84.0f, 84.0f).withCentre ({ r.getCentreX(), cy - 100.0f }), juce::RectanglePlacement::centred);
+        g.setOpacity (1.0f);
+    }
     g.setFont (theme::displayFont (34.0f));
     drawShadowedText (g, dragOver ? utf8 ("Pusti za analizu") : utf8 ("Povuci pjesme ovdje"),
                       juce::Rectangle<float> (r.getX(), cy - 44.0f, r.getWidth(), 44.0f), juce::Justification::centred,
@@ -1024,6 +1031,15 @@ OtkrivanjeEditor::OtkrivanjeEditor (OtkrivanjeProcessor& p)
         addAndMakeVisible (b);
         b->setWantsKeyboardFocus (false);
     }
+
+    // postavke zvuka (izlazni uređaj, ASIO, buffer) postoje samo u samostalnom programu; u DAW-u zvuk vodi DAW
+    if (processor.showAudioSettings)
+    {
+        addAndMakeVisible (settingsButton);
+        settingsButton.setWantsKeyboardFocus (false);
+        settingsButton.setTooltip (utf8 ("Postavke zvuka: izlazni uređaj (ASIO, WASAPI...), frekvencija i veličina buffera"));
+        settingsButton.onClick = [this] { if (processor.showAudioSettings) processor.showAudioSettings(); };
+    }
     clearButton.setButtonText (utf8 ("Očisti"));
     prevButton.setTooltip (utf8 ("Prethodna pjesma"));
     nextButton.setTooltip (utf8 ("Sljedeća pjesma"));
@@ -1175,8 +1191,9 @@ void OtkrivanjeEditor::paint (juce::Graphics& g)
     g.setColour (juce::Colours::white.withAlpha (0.06f));
     g.drawHorizontalLine (0, 0.0f, (float) getWidth());
 
-    g.drawImage (logoImage, juce::Rectangle<float> (10.0f, (float) (kToolbarH - 30) * 0.5f, 30.0f, 30.0f), juce::RectanglePlacement::centred);
-    if (getWidth() >= 1000)
+    g.setOpacity (1.0f);
+    g.drawImage (logoImage, juce::Rectangle<float> (9.0f, (float) (kToolbarH - 32) * 0.5f, 32.0f, 32.0f), juce::RectanglePlacement::centred);
+    if (getWidth() >= titleMinWidth())
     {
         g.setColour (theme::text);
         g.setFont (theme::captionFont (12.5f));
@@ -1188,6 +1205,7 @@ void OtkrivanjeEditor::paint (juce::Graphics& g)
 
     // donja traka
     auto bottom = getLocalBounds().removeFromBottom (kBottomH);
+    g.setOpacity (1.0f);
     g.drawImage (bottomImage, bottom.toFloat(), juce::RectanglePlacement::stretchToFit);
     g.setColour (juce::Colours::white.withAlpha (0.05f));
     g.drawHorizontalLine (bottom.getY(), 0.0f, (float) getWidth());
@@ -1251,6 +1269,12 @@ void OtkrivanjeEditor::paint (juce::Graphics& g)
     }
 }
 
+int OtkrivanjeEditor::titleMinWidth() const
+{
+    // naziv programa u traci samo kad ima dovoljno mjesta za izbornik pjesama
+    return settingsButton.isVisible() ? 1180 : 1080;
+}
+
 void OtkrivanjeEditor::resized()
 {
     processor.editorWidth = getWidth();
@@ -1259,15 +1283,20 @@ void OtkrivanjeEditor::resized()
     // gornja traka
     {
         auto r = getLocalBounds().removeFromTop (kToolbarH).reduced (8, 9);
-        r.removeFromLeft (getWidth() >= 1000 ? 150 : 40);
+        r.removeFromLeft (getWidth() >= titleMinWidth() ? 150 : 40);
 
-        rangeBox.setBounds (r.removeFromRight (116));
+        rangeBox.setBounds (r.removeFromRight (settingsButton.isVisible() ? 104 : 116));
         r.removeFromRight (6);
-        notationBox.setBounds (r.removeFromRight (148));
+        notationBox.setBounds (r.removeFromRight (settingsButton.isVisible() ? 132 : 148));
         r.removeFromRight (6);
         listButton.setBounds (r.removeFromRight (62));
         r.removeFromRight (14);
 
+        if (settingsButton.isVisible())
+        {
+            settingsButton.setBounds (r.removeFromRight (72));
+            r.removeFromRight (4);
+        }
         clearButton.setBounds (r.removeFromRight (58));
         r.removeFromRight (4);
         exportButton.setBounds (r.removeFromRight (46));
@@ -1388,6 +1417,13 @@ void OtkrivanjeEditor::fileDragExit (const juce::StringArray&)
 void OtkrivanjeEditor::filesDropped (const juce::StringArray& files, int, int)
 {
     display.setDragOver (false);
+
+    // zapamti mapu s pjesmama (za mapu: nju samu, za datoteku: mapu u kojoj je)
+    if (! files.isEmpty())
+    {
+        const juce::File first (files[0]);
+        appSettings->setFolder (AppSettings::audioFolderKey, first.isDirectory() ? first : first.getParentDirectory());
+    }
     const auto before = engine().snapshot();
     engine().addPaths (files);
     const auto after = engine().snapshot();
@@ -1409,8 +1445,12 @@ void OtkrivanjeEditor::chooseFiles (bool folders)
                      | (folders ? juce::FileBrowserComponent::canSelectDirectories
                                 : (juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::canSelectMultipleItems));
 
+    // dijalog se otvara u mapi iz koje je zadnji put uzeta pjesma
+    const auto start = appSettings->getFolder (AppSettings::audioFolderKey,
+                                               juce::File::getSpecialLocation (juce::File::userMusicDirectory));
+
     chooser = std::make_unique<juce::FileChooser> (folders ? utf8 ("Odaberi mapu s glazbom") : utf8 ("Odaberi audio datoteke"),
-                                                   juce::File::getSpecialLocation (juce::File::userMusicDirectory),
+                                                   start,
                                                    folders ? juce::String() : supportedAudioWildcard());
     chooser->launchAsync (chooserFlags, [this] (const juce::FileChooser& fc)
     {
@@ -1428,9 +1468,9 @@ void OtkrivanjeEditor::exportCsv()
     if (engine().snapshot().empty())
         return;
 
-    chooser = std::make_unique<juce::FileChooser> ("Spremi CSV",
-                                                   juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("otkrivanje.csv"),
-                                                   "*.csv");
+    const auto csvFolder = appSettings->getFolder (AppSettings::csvFolderKey,
+                                                   juce::File::getSpecialLocation (juce::File::userDocumentsDirectory));
+    chooser = std::make_unique<juce::FileChooser> ("Spremi CSV", csvFolder.getChildFile ("otkrivanje.csv"), "*.csv");
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
                           [this] (const juce::FileChooser& fc)
     {
@@ -1439,6 +1479,7 @@ void OtkrivanjeEditor::exportCsv()
             return;
         if (! file.hasFileExtension ("csv"))
             file = file.withFileExtension ("csv");
+        appSettings->setFolder (AppSettings::csvFolderKey, file.getParentDirectory());
         if (! file.replaceWithText (engine().toCsv(), false, false, "\r\n"))
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Otkrivanje",
                                                     utf8 ("Datoteku nije moguće spremiti:\n") + file.getFullPathName());

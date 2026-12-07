@@ -27,11 +27,14 @@ Radi kao samostalni program i kao plugin u Ableton Liveu i drugim DAW programima
 - **PLAY / STOP**: odabrana pjesma se reproducira kroz program ili plugin, s pokazivačem pozicije na valnom obliku.
   Klik na zaslon premotava. BPM lagano pulsira na svakom udarcu.
 - **KLIK**: metronom na detektiranim udarcima, za provjeru beat grida na sluh.
-- Grafika (zaslon, metalne trake, 3D gumbi, logo) renderirana je u Blenderu, a skripta je u `design/blender/`.
+- Grafika (zaslon, metalne trake, 3D gumbi, logo i ikona programa) renderirana je u Blenderu, a skripta je u `design/blender/`.
+- **Postavke** (samostalni program): izlazni zvučni uređaj, frekvencija i buffer. Podržani su **ASIO**, Windows Audio (WASAPI)
+  i DirectSound. Postavke se pamte.
 
 **Rad s datotekama**
 - Formati: WAV, AIFF, FLAC, MP3, OGG, WMA i M4A/AAC.
 - Datoteke ili cijele mape (s podmapama) dodaju se povlačenjem u prozor ili tipkama.
+- Program pamti mapu iz koje je zadnji put uzeta pjesma, pa se dijalog za odabir otvara tamo (isto za CSV izvoz).
 - Analiza u pozadini, bez blokiranja DAW-a.
 - Izvoz rezultata u CSV (Excel, s hrvatskim postavkama: `;` i decimalni zarez).
 - Rezultati se spremaju u Ableton projekt, pa nakon ponovnog otvaranja nije potrebna nova analiza.
@@ -65,7 +68,8 @@ Plugin radi i u drugim VST3 programima (FL Studio, Cubase, Reaper, Studio One, B
 
 | Element | Opis |
 |---|---|
-| **Gornja traka** | Odabir pjesme (padajući izbornik i strelice ◀ ▶), dodavanje datoteka i mapa, CSV izvoz, **Popis**, notacija i raspon BPM-a. |
+| **Gornja traka** | Odabir pjesme (padajući izbornik i strelice ◀ ▶), dodavanje datoteka i mapa, CSV izvoz, **Postavke** (samo samostalni program), **Popis**, notacija i raspon BPM-a. |
+| **Postavke** | Postavke zvuka: vrsta upravljačkog programa (ASIO, Windows Audio, DirectSound), izlazni uređaj, frekvencija i veličina buffera. Za ASIO gumb *Upravljačka ploča* otvara postavke zvučne kartice. |
 | **Zaslon, sredina** | Tonalitet i BPM. Ispod tonaliteta su ostale notacije (npr. `Am · 8A · 1m`) s Camelot bojom, a ispod BPM-a vrsta tempa i 4 točke udaraca u taktu. |
 | **Zaslon, okolo** | Naziv i trajanje datoteke, alternativni tonaliteti i tempo (/2, x2), štimung, modulacije, tempo projekta. Na vrhu je 12 oznaka tonova osvijetljenih prema kromagramu. |
 | **Valni oblik** | U pozadini zaslona: odsvirani dio je plav, udarci su narančaste crtice uz donji rub (takt je dulja crtica), segmenti tonaliteta kod modulacije su obojane trake. |
@@ -176,6 +180,15 @@ cli/        alat za naredbeni redak
 tests/      testovi i sintetički generator glazbe s poznatim tonalitetom i tempom
 installer/  Inno Setup skripta za Windows instalacijski program
 ```
+
+## ASIO
+
+Samostalni program podržava ASIO upravljačke programe (zvučne kartice, ASIO4ALL...). Odabiru se u **Postavke → Vrsta upravljačkog programa**.
+U VST3 pluginu ASIO nije potreban jer zvuk vodi DAW (npr. Ableton).
+
+Za ASIO je pri prevođenju potreban Steinberg ASIO SDK. CMake ga sam preuzima sa Steinbergove stranice; može se zadati i ručno
+s `-DOTK_ASIO_SDK_DIR=C:\putanja\asiosdk` ili isključiti s `-DOTK_USE_ASIO=OFF`.
+ASIO SDK je dostupan pod licencom GPLv3 ili pod Steinbergovom licencom. ASIO je zaštitni znak tvrtke Steinberg Media Technologies GmbH.
 
 ## Grafika sučelja (Blender)
 

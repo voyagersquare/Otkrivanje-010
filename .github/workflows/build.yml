@@ -32,6 +32,7 @@ jobs:
 
       - name: Konfiguracija
         run: cmake -S . -B build -A x64
+        # ASIO SDK (Steinberg) preuzima CMake; u ispisu potraži "ASIO: uključen"
 
       - name: Prevođenje
         run: cmake --build build --config Release --parallel --target Otkrivanje_VST3 Otkrivanje_Standalone OtkrivanjeCli otk_tests
@@ -47,6 +48,8 @@ jobs:
           Copy-Item build\plugin\Otkrivanje_artefacts\Release\Standalone\Otkrivanje.exe dist\
           Get-ChildItem build\cli\OtkrivanjeCli_artefacts\Release\*.exe | Copy-Item -Destination dist\otkrivanje-cli.exe
           Copy-Item README.md dist\
+          $ico = Get-ChildItem -Recurse build\plugin -Filter icon.ico | Select-Object -First 1
+          if ($ico) { Copy-Item $ico.FullName dist\Otkrivanje.ico } else { Write-Warning "icon.ico nije pronađen" }
           Get-ChildItem -Recurse dist | Select-Object FullName, Length
 
       - name: Instalacijski program (Inno Setup)

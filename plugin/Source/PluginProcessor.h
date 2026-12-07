@@ -6,6 +6,7 @@
 #include "PreviewPlayer.h"
 
 #include <atomic>
+#include <functional>
 
 class OtkrivanjeProcessor final : public juce::AudioProcessor
 {
@@ -44,6 +45,9 @@ public:
     double getHostBpm() const noexcept { return hostBpm.load(); }
 
     bool isStandalone() const noexcept { return standalone; }
+
+    /** Postavlja samostalni program: otvara postavke zvuka (izlazni uređaj, ASIO...). U DAW-u je prazno. */
+    std::function<void()> showAudioSettings;
 
     // UI postavke koje se spremaju u projekt
     int notation = 0;   // 0 klasična, 1 kratka, 2 Camelot, 3 Open Key
